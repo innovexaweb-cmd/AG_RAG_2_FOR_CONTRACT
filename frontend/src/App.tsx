@@ -18,7 +18,8 @@ import {
   X,
   CheckSquare,
   Square,
-  Filter
+  Filter,
+  Trash2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Document, Page, pdfjs } from 'react-pdf';
@@ -178,6 +179,30 @@ function App() {
     setPageNumber(1);
   };
 
+  const handleDeleteContract = async (contractId: string) => {
+    if (!confirm(`Are you sure you want to delete this contract? This action cannot be undone.`)) {
+      return;
+    }
+
+    try {
+      await axios.delete(`${API_BASE}/contracts/${contractId}`);
+      // Remove from selected contracts if it was selected
+      setSelectedContracts(prev => {
+        const newSet = new Set(prev);
+        newSet.delete(contractId);
+        return newSet;
+      });
+      // Refresh contracts list and stats
+      fetchContracts();
+      fetchStats();
+      alert('Contract deleted successfully');
+    } catch (err: any) {
+      console.error('Delete error:', err);
+      const errorMessage = err.response?.data?.detail || err.message || 'Failed to delete contract.';
+      alert(`Delete failed: ${errorMessage}`);
+    }
+  };
+
   const handleDrag = (e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
@@ -247,6 +272,7 @@ function App() {
                   isSelected={selectedContracts.has(contract.id)}
                   onSelect={() => toggleContractSelection(contract.id)}
                   onView={() => handleViewPdf(contract.id)}
+                  onDelete={() => handleDeleteContract(contract.id)}
                 />
               ))
             )}
@@ -489,11 +515,12 @@ function StatItem({ icon, label, value, color }: { icon: React.ReactNode, label:
   );
 }
 
-function ContractCard({ contract, isSelected, onSelect, onView }: { 
+function ContractCard({ contract, isSelected, onSelect, onView, onDelete }: { 
   contract: Contract, 
   isSelected: boolean, 
   onSelect: () => void,
-  onView: () => void
+  onView: () => void,
+  onDelete: () => void
 }) {
   return (
     <div className={`p-3 rounded-xl border transition-all cursor-pointer group ${
@@ -519,15 +546,24 @@ function ContractCard({ contract, isSelected, onSelect, onView }: {
                 <div className="text-[10px] text-blue-400 mt-1">📍 {contract.jurisdiction}</div>
               )}
             </div>
-            {contract.pdf_filename && (
+            <div className="flex items-center space-x-1">
+              {contract.pdf_filename && (
+                <button
+                  onClick={(e) => { e.stopPropagation(); onView(); }}
+                  className="ml-2 p-1.5 hover:bg-slate-800 rounded-lg transition-colors"
+                  title="View PDF"
+                >
+                  <Eye size={14} className="text-slate-400 hover:text-blue-400" />
+                </button>
+              )}
               <button
-                onClick={(e) => { e.stopPropagation(); onView(); }}
-                className="ml-2 p-1.5 hover:bg-slate-800 rounded-lg transition-colors"
-                title="View PDF"
+                onClick={(e) => { e.stopPropagation(); onDelete(); }}
+                className="ml-1 p-1.5 hover:bg-red-500/10 rounded-lg transition-colors"
+                title="Delete contract"
               >
-                <Eye size={14} className="text-slate-400 hover:text-blue-400" />
+                <Trash2 size={14} className="text-slate-400 hover:text-red-400" />
               </button>
-            )}
+            </div>
           </div>
         </div>
       </div>

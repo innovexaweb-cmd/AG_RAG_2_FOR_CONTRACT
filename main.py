@@ -171,6 +171,52 @@ async def get_pdf(file_id: str):
         filename=pdf_files[0].name
     )
 
+@app.delete("/contracts/{contract_id}")
+async def delete_contract(contract_id: str):
+    """Delete a contract and all related data from Neo4j and remove the PDF file."""
+    db = get_db_manager()
+    try:
+        # Check if contract exists
+        with db.get_session() as session:
+            result = session.run("MATCH (c:Contract {id: $id}) RETURN c", id=contract_id)
+            if not result.single():
+                raise HTTPException(status_code=404, detail="Contract not found")
+            
+            # Delete all nodes and relationships related to the contract
+            # First delete all clauses related to the contract
+            session.run("""
+                MATCH (c:Contract {id: $id})-[:HAS_CLAUSE]->(cl:Clause)
+                DETACH DELETE cl
+            """, id=contract_id)
+            
+            # Then delete the contract (and its remaining relationships)
+            session.run("""
+                MATCH (c:Contract {id: $id})
+                DETACH DELETE c
+            """, id=contract_id)
+            
+            # Note: We don't delete parties or jurisdictions as they might be shared
+            # Also, FAISS vector store doesn't support deletion without rebuilding
+            # Orphaned entries in the vector store won't cause issues
+        
+        # Delete the PDF file
+        pdf_files = list(UPLOAD_DIR.glob(f"{contract_id}_*.pdf"))
+        for pdf_file in pdf_files:
+            try:
+                pdf_file.unlink()
+            except Exception as e:
+                import traceback
+                traceback.print_exc()
+                # Log but don't fail if file deletion fails
+        
+        return {"message": f"Contract {contract_id} deleted successfully"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"Failed to delete contract: {str(e)}")
+
 @app.get("/stats")
 async def get_stats():
     db = get_db_manager()
